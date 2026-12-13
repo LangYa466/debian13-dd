@@ -35,7 +35,7 @@ apt install bash tar xz-utils gzip cpio curl wget ca-certificates gpgv util-linu
 ### 1. 下載並確認磁碟
 
 ```bash
-url=https://github.com/LangYa466/debian13-dd/releases/download/v0.3.0/reinstall.sh
+url=https://github.com/LangYa466/debian13-dd/releases/download/v0.4.0/reinstall.sh
 curl -fsSLO "$url" || wget -O reinstall.sh "$url"
 ```
 
@@ -47,7 +47,12 @@ curl -fsSLO "$url" || wget -O reinstall.sh "$url"
 bash reinstall.sh debian 13
 ```
 
-核對磁碟後，依提示輸入 `ERASE /dev/vda`（換成你的磁碟），再輸入兩次新 root 密碼（12–127 位元組）。腳本不會自動重開機。
+先核對畫面上的磁碟。**不再要求輸入清除確認。** 選一種 root 登入方式：
+
+1. **密碼**：自動產生 16 碼，含大寫、小寫、數字及特殊字元。只顯示一次，請立即存好。
+2. **SSH 公鑰**：貼上 `.pub` 檔的完整一行，停用密碼登入。不要貼私鑰。
+
+腳本不會自動重開機。在選單按 `Ctrl+C` 可中止。
 
 ### 3. 重開機開始安裝
 
@@ -99,8 +104,9 @@ bash reinstall.sh plan --disk /dev/nvme0n1 --key ./admin.pub \
 ```
 
 - `--region auto` 海外下載失敗時改試中國大陸，`cn`、`global` 限定區域。`--mirror HOST` 指定可信的 `/debian` 鏡像，不改雲端映像站。中國大陸預設南京大學、清華、中科大；雲端映像用南京大學、上海交大。安全更新用所選境內預設站或 deb.debian.org。`--mode raw --image FILE --sha512 HEX` 只接受相同架構的官方 Debian 13 generic `.tar.xz`。
-- `--key FILE` 可重複，一檔一把公鑰；僅指定公鑰就關閉密碼登入。`--password` 在 `prepare` 互動輸入兩次（12–127 位元組），可與公鑰並用。無預設密碼。`/boot` 暫存密碼雜湊，請限制存取。先在防火牆放行 `--port`（預設 22）。
-- `--interface NAME` 依 MAC 配對。靜態網路需要 CIDR、每個位址族一個閘道、可達的 DNS。雙棧重複傳入 `--address`、`--gateway`、`--dns`。靜態模式不自動設定未指定的位址族。另有 `--hostname debian`、`--timezone UTC`、`--serial ttyS0|ttyAMA0|hvc0`。自動化可用 `--confirm-erase DISK` 代替手動確認，請慎用。
+- 跳過選單：`--password` 自動產生密碼，或 `--ssh-key FILE` 只用公鑰。可重複指定公鑰，不能與密碼並用。請先在防火牆放行 `--ssh-port`（預設 22）。
+- 非互動安裝須提供公鑰和 `--confirm-erase DISK`。`/boot` 暫存密碼雜湊，請限制存取。
+- `--interface NAME` 依 MAC 配對。靜態網路需要 CIDR、每個位址族一個閘道、可達的 DNS。雙棧重複傳入 `--address`、`--gateway`、`--dns`。靜態模式不自動設定未指定的位址族。另有 `--hostname debian`、`--timezone UTC`、`--serial ttyS0|ttyAMA0|hvc0`。
 
 </details>
 
@@ -121,7 +127,7 @@ journalctl -u debian13-dd.service
 <details>
 <summary>建置與測試</summary>
 
-Ghostty 為 `ncurses-term` 系統級 terminfo，不裝圖形介面、不強制改 `TERM`。`make build` 產生 `dist/reinstall.sh`。`make test` 需要 ShellCheck、cpio、GNU tar、xz、GRUB script-check。`bash tests/vm.sh /tmp/dd-lab netboot 2222` 建立隔離的 QEMU amd64 測試機；改用 `bash tests/vm.sh /tmp/dd-raw raw 2223` 測 `/32`。新目錄含私密金鑰與紀錄，驗證完關閉 VM。arm64、業者特殊網路與韌體組合請先自行實測。
+Ghostty 為 `ncurses-term` 系統級 terminfo，不裝圖形介面、不強制改 `TERM`。`make build` 產生 `dist/reinstall.sh`。`make test` 需要 ShellCheck、cpio、GNU tar、xz、GRUB script-check。`bash tests/vm.sh /tmp/dd-lab netboot 2222` 建立隔離的 QEMU amd64 測試機；改用 `bash tests/vm.sh /tmp/dd-raw raw 2223` 測 `/32`。新目錄含測試金鑰或 RAW 測試密碼與紀錄，驗證完關閉 VM。arm64、業者特殊網路與韌體組合請先自行實測。
 
 </details>
 

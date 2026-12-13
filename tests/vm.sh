@@ -14,15 +14,16 @@ size=6442450944
 truncate -s "$size" "$lab/disk"
 fingerprint=$(head -c 1048576 "$lab/disk" | sha256sum | cut -d' ' -f1)
 mac=52:54:00:12:34:56
-ssh-keygen -q -t ed25519 -N '' -f "$lab/key"
-add_key "$lab/key.pub"
 if [[ $mode == raw ]]; then
   addresses=(10.0.2.15/32)
   gateways=(10.0.2.2)
   servers=(10.0.2.3)
   password=yes
-  openssl rand -hex 16 >"$lab/password"
+  generate_password >"$lab/password"
   hash=$(openssl passwd -6 -stdin <"$lab/password")
+else
+  ssh-keygen -q -t ed25519 -N '' -f "$lab/key"
+  add_key "$(<"$lab/key.pub")"
 fi
 validate
 [[ $arch == amd64 ]] || die 'VM test requires amd64'

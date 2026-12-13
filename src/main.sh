@@ -20,8 +20,9 @@ usage() {
 bash reinstall.sh debian [13] [--ci]   Install Debian 13 (--ci uses RAW)
 bash reinstall.sh dd                   Write the Debian 13 generic image
 bash reinstall.sh reset                Cancel before reboot
-bash reinstall.sh plan|prepare [--disk DEVICE] [--key FILE | --password | both]
-  Single disk only. Prompts for a root password unless a key is supplied.
+bash reinstall.sh plan|prepare [--disk DEVICE] [--key FILE | --password]
+  Choose a generated 16-character root password or paste an SSH public key.
+  --password generates a password. It cannot be combined with a key.
   --ssh-key FILE (alias --key)  --ssh-port PORT (alias --port)
   --mode netboot|raw   --region auto|global|cn    --mirror HOST
   --image FILE --sha512 HEX   Official generic .tar.xz in RAW mode
@@ -29,24 +30,23 @@ bash reinstall.sh plan|prepare [--disk DEVICE] [--key FILE | --password | both]
   --interface NIC      --serial ttyS0|ttyAMA0|hvc0
   --address CIDR       --gateway IP               --dns IP
   Repeat --key for multiple keys or network options for dual stack.
-  --confirm-erase DEVICE   Skip the interactive disk confirmation on prepare.
-WARNING: After prepare, the next boot erases the entire disk. Back up first.
+  --confirm-erase DEVICE   Required with --key for unattended preparation.
+WARNING: No erase prompt. After preparation the next boot wipes the only disk.
 HELP
 }
 
 add_key() {
-  local line type blob rest
-  line=$(cat -- "$1")
-  [[ $line != *$'\n'* ]] || die 'One public key per file'
+  local line=$1 type blob rest
+  [[ $line != *$'\n'* ]] || return 1
   read -r type blob rest <<<"$line"
   [[ $type =~ ^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521))$ &&
-     $blob =~ ^[A-Za-z0-9+/]+=*$ ]] || die 'Invalid public key'
-  ssh-keygen -lf - <<<"$type $blob"
+     $blob =~ ^[A-Za-z0-9+/]+=*$ ]] || return 1
+  ssh-keygen -lf - <<<"$type $blob" || return 1
   keys+="$type $blob"$'\n'
 }
 
 parse() {
-  local requested_mode='' explicit_mode=''
+  local requested_mode='' explicit_mode='' line
   action=${1:---help}
   case $action in
     debian)
@@ -68,7 +68,10 @@ parse() {
     esac
     [[ -n ${2:-} ]] || die "Missing value for $1"
     case $1 in
-      --key|--ssh-key) add_key "$2" ;;
+      --key|--ssh-key)
+        line=$(cat -- "$2")
+        add_key "$line" || die 'Expected one valid SSH public key per file'
+        ;;
       --ssh-port) port=$2 ;;
       --mode) mode=$2; explicit_mode=$2 ;;
       --address) addresses+=("$2") ;;
@@ -85,7 +88,9 @@ parse() {
     [[ ${explicit_mode:-raw} == raw ]] || die 'Conflicting installation modes'
     mode=raw
   fi
-  if [[ ! $keys ]]; then password=yes; fi
+  if [[ $keys && $password == yes ]]; then
+    die 'Choose either --password or --ssh-key, not both'
+  fi
 }
 
 validate() {
@@ -98,7 +103,6 @@ validate() {
   [[ $region =~ ^(auto|cn|global)$ ]] || die 'Invalid region'
   [[ $mode =~ ^(netboot|raw)$ ]] || die 'Invalid mode'
   [[ ! $serial || $serial =~ ^(ttyS0|ttyAMA0|hvc0)$ ]] || die 'Invalid serial'
-  [[ $keys || $password == yes ]] || die 'Supply --key or --password'
   if [[ $image || $sha512 ]]; then
     [[ $mode == raw && -f $image && $sha512 =~ ^[a-fA-F0-9]{128}$ ]] ||
       die 'Use --mode raw --image FILE --sha512 HEX'
@@ -111,16 +115,53 @@ validate() {
   esac
 }
 
-read_password() {
-  local first repeat
-  [[ -t 0 ]] || die 'Password requires a terminal'
-  IFS= read -rs -p 'New root password: ' first
-  IFS= read -rs -p $'\nRepeat password: ' repeat
-  echo
-  [[ $first == "$repeat" && ${#first} -ge 12 && ${#first} -le 127 ]] ||
-    die 'Passwords must match and contain 12–127 bytes'
-  hash=$(openssl passwd -6 -stdin <<<"$first")
+generate_password() {
+  local value
+  # Twelve random bytes encode to 16 characters without Base64 padding.
+  while true; do
+    value=$(openssl rand -base64 12) || die 'Random generation failed'
+    [[ $value =~ ^[a-zA-Z0-9+/]{16}$ ]] || die 'Invalid random output'
+    if [[ $value == *[a-z]* && $value == *[A-Z]* &&
+          $value == *[0-9]* && $value == *[+/]* ]]; then
+      printf '%s' "$value"
+      return
+    fi
+  done
+}
+
+choose_login() {
+  set +x
+  local choice line value
+  if [[ $confirm && $confirm != "$disk" ]]; then
+    die 'Disk confirmation mismatch'
+  fi
+  if [[ $keys ]]; then
+    [[ -t 0 || $confirm ]] || die 'Unattended use requires --confirm-erase DEVICE'
+    return 0
+  fi
+  [[ -t 0 && -t 2 ]] || die 'Login setup requires a terminal'
+  if [[ $password != yes ]]; then
+    printf 'Root login:\n  1) Generate password (16 characters)\n  2) SSH public key\n' >&2
+    while true; do
+      read -r -p 'Choose [1/2]: ' choice || die 'Cancelled'
+      case $choice in
+        1) password=yes; break ;;
+        2)
+          command -v ssh-keygen >/dev/null || die 'Missing ssh-keygen'
+          while true; do
+            IFS= read -r -p 'Paste SSH public key: ' line || die 'Cancelled'
+            if add_key "$line"; then return 0; fi
+            echo 'Invalid key. Paste a single OpenSSH public key.' >&2
+          done
+          ;;
+        *) echo 'Enter 1 or 2.' >&2 ;;
+      esac
+    done
+  fi
+  value=$(generate_password)
+  hash=$(openssl passwd -6 -stdin <<<"$value")
   [[ $hash == \$6\$* ]] || die 'Password hashing failed'
+  printf 'Root password (save now, shown once): %s\n' "$value" >/dev/tty
 }
 
 main() {
@@ -139,18 +180,11 @@ main() {
   select_nic
   if [[ ! $disk ]]; then disk=$(single_disk); fi
   preflight
-  echo "Debian 13 $arch $mode $region $hostname $timezone root:$port password=$password"
+  echo "Debian 13 $arch $mode $region $hostname $timezone root:$port"
   network
   lsblk -o NAME,SIZE,TYPE,MOUNTPOINT "$disk"
   echo "Next boot after prepare ERASES ALL partitions on $disk ($size bytes)."
   [[ $action == prepare ]] || return 0
-  if [[ ! $confirm ]]; then
-    [[ -t 0 ]] || die 'Interactive confirmation required'
-    read -r -p "Type ERASE $disk: " confirm
-    [[ $confirm == "ERASE $disk" ]] || die 'Cancelled'
-  else
-    [[ $confirm == "$disk" ]] || die 'Disk confirmation mismatch'
-  fi
-  if [[ $password == yes ]]; then read_password; fi
+  choose_login
   prepare
 }

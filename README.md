@@ -35,7 +35,7 @@ Both need Internet during installation. RAW also needs APT on first boot. Set as
 ### 1. Download and check the disk
 
 ```bash
-url=https://github.com/LangYa466/debian13-dd/releases/download/v0.3.0/reinstall.sh
+url=https://github.com/LangYa466/debian13-dd/releases/download/v0.4.0/reinstall.sh
 curl -fsSLO "$url" || wget -O reinstall.sh "$url"
 ```
 
@@ -47,7 +47,12 @@ The script detects the only disk and stops if there are multiple disks. Preview 
 bash reinstall.sh debian 13
 ```
 
-Check the disk, type `ERASE /dev/vda` with your disk name, then enter a new root password twice (12–127 bytes). The script does not reboot.
+Check the disk shown. **There is no erase confirmation.** Choose one root login method:
+
+1. **Password** — save the generated 16-character password now. It appears once and includes uppercase and lowercase letters, digits and symbols.
+2. **SSH key** — paste one line from your `.pub` file. Password login is disabled. Never paste a private key.
+
+The script does not reboot. Press `Ctrl+C` at the menu to stop.
 
 ### 3. Reboot to install
 
@@ -99,8 +104,9 @@ bash reinstall.sh plan --disk /dev/nvme0n1 --key ./admin.pub \
 ```
 
 - `--region auto` tries global then mainland China on download failure; `cn` or `global` restricts the pool. `--mirror HOST` overrides the installer/APT host, not cloud storage. CN presets use NJU, TUNA and USTC for Debian, NJU and SJTU for cloud images. Security updates use the chosen CN preset or deb.debian.org. Use only trusted mirrors with `/debian`. `--mode raw --image FILE --sha512 HEX` takes an official Debian 13 generic `.tar.xz` for the current architecture, not arbitrary images.
-- `--key FILE` is repeatable (one public key per file). Key-only disables password login. `--password` prompts twice on `prepare` (12–127 bytes); combine both to allow both. No default password. Keep `/boot` private: it temporarily holds the password hash. Open `--port` (default 22) in the provider firewall first.
-- `--interface NAME` selects by MAC. Static mode needs CIDR, one gateway per family and reachable DNS. Repeat `--address`, `--gateway`, `--dns` for dual stack; omitted families are not autoconfigured in static mode. `--hostname debian`, `--timezone UTC`, `--serial ttyS0|ttyAMA0|hvc0`. `--confirm-erase DISK` replaces the typing prompt in automation; use with care.
+- Skip the menu with `--password` to generate a password or `--ssh-key FILE` for key-only login. Repeat `--ssh-key` for multiple keys. Do not combine the two methods. Open `--ssh-port` (default 22) in your firewall.
+- Unattended installs require a public key and `--confirm-erase DISK`. Keep `/boot` private: it temporarily holds the password hash.
+- `--interface NAME` selects by MAC. Static mode needs CIDR, one gateway per family and reachable DNS. Repeat `--address`, `--gateway`, `--dns` for dual stack; omitted families are not autoconfigured in static mode. `--hostname debian`, `--timezone UTC`, `--serial ttyS0|ttyAMA0|hvc0`.
 
 </details>
 
@@ -121,7 +127,7 @@ journalctl -u debian13-dd.service
 <details>
 <summary>Build and test</summary>
 
-Ghostty support means system-wide terminfo via `ncurses-term`, not a GUI or forced `TERM`. Build: `make build` → `dist/reinstall.sh`. `make test` requires ShellCheck, cpio, GNU tar, xz and GRUB script-check. `bash tests/vm.sh /tmp/dd-lab netboot 2222` exercises an isolated QEMU amd64 guest using a new directory; use `bash tests/vm.sh /tmp/dd-raw raw 2223` for a routed `/32`. Logs and a temporary SSH key are private to that directory. Stop the VM after verification. Treat arm64, provider-specific networks and firmware combinations as unverified unless tested on your hardware.
+Ghostty support means system-wide terminfo via `ncurses-term`, not a GUI or forced `TERM`. Build: `make build` → `dist/reinstall.sh`. `make test` requires ShellCheck, cpio, GNU tar, xz and GRUB script-check. `bash tests/vm.sh /tmp/dd-lab netboot 2222` exercises an isolated QEMU amd64 guest using a new directory; use `bash tests/vm.sh /tmp/dd-raw raw 2223` for a routed `/32`. Logs and a temporary SSH key or RAW test password are private to that directory. Stop the VM after verification. Treat arm64, provider-specific networks and firmware combinations as unverified unless tested on your hardware.
 
 </details>
 
