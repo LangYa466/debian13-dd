@@ -2,7 +2,7 @@
 
 [English](README.md) · [繁體中文](README.zh-TW.md) · [下载](https://github.com/LangYa466/debian13-dd/releases) · [CI](https://github.com/LangYa466/debian13-dd/actions)
 
-从现有 Linux 服务器重装 Debian 13（Trixie）。单档 Python 程序设置 GRUB 2 下次开机，传到 VPS 后不必连 GitHub。参考 [debi](https://github.com/bohanwood/debi) 与 [reinstall](https://github.com/bin456789/reinstall) 的设计，独立实作。
+从现有 Linux 服务器重装 Debian 13（Trixie）。单档 Bash 程序设置 GRUB 2 下次开机，传到 VPS 后不必连 GitHub。参考 [debi](https://github.com/bohanwood/debi) 与 [reinstall](https://github.com/bin456789/reinstall) 的设计，独立实作。
 
 > **实验版。`prepare` 后下次开机会清除指定磁盘的所有分割区。** 先异机备份、确认救援主控台可用，再用抛弃式 VM 试装。开始分割后无法撤销，也不是安全抹除工具。
 
@@ -10,7 +10,7 @@
 
 - Linux amd64 BIOS／UEFI 或 arm64 UEFI，单一可写磁盘 ≥4 GiB、512 字节逻辑磁区。选一张以太网卡。`/boot` 为一般 ext2/3/4 或 XFS。GRUB 必须加载 `custom.cfg`，支持 `next_entry` 且 `grubenv` 可写。若已有自订菜单档就停止。
 - 不支持容器、Secure Boot、软件 RAID、LVM、加密磁盘、桥接、绑定或 VLAN。`plan` 无法保证固件、驱动与业者路由在重开机后可用。
-- 需要 root、Python 3.9+（含 lzma）、curl、CA 凭证、gpgv、util-linux、GRUB 工具、公钥用 ssh-keygen、密码用 openssl。Debian／Ubuntu：`apt install python3 curl ca-certificates gpgv util-linux grub-common grub2-common openssh-client openssl`。不要为此更换开机引导程序。
+- 需要 root、Bash 4.4+、GNU tar、xz、gzip、cpio、curl / wget、CA 凭证、gpgv、util-linux、GRUB 工具、公钥用 ssh-keygen、密码用 openssl。Debian／Ubuntu：`apt install bash tar xz-utils gzip cpio curl wget ca-certificates gpgv util-linux grub-common grub2-common openssh-client openssl`。不要为此更换开机引导程序。
 
 | 模式 | 流程 | 内存 | `/boot` 可用空间 |
 |---|---|---:|---:|
@@ -25,28 +25,28 @@
 
 ```sh
 base=https://github.com/LangYa466/debian13-dd/releases/latest/download
-curl -fSLO "$base/debian13-dd"
-curl -fSLO "$base/SHA256SUMS"
+curl -fSLO "$base/debian13-dd.sh" || wget "$base/debian13-dd.sh"
+curl -fSLO "$base/SHA256SUMS" || wget "$base/SHA256SUMS"
 sha256sum -c SHA256SUMS
-chmod +x debian13-dd
+chmod +x debian13-dd.sh
 ```
 
 2. 先看 `lsblk`、`ip route`。替换范例磁盘、公钥。只有业者支持时才使用预设 DHCP／SLAAC。`prepare` 要带相同参数。
 
 ```sh
-sudo ./debian13-dd plan --disk /dev/vda --key ./admin.pub
-sudo ./debian13-dd prepare --disk /dev/vda --key ./admin.pub
+sudo ./debian13-dd.sh plan --disk /dev/vda --key ./admin.pub
+sudo ./debian13-dd.sh prepare --disk /dev/vda --key ./admin.pub
 ```
 
-3. 核对后输入 `ERASE /dev/vda`。程序不会自行重开机。**重开机前**可用 `sudo ./debian13-dd cancel` 取消；要安装才手动重开机。从业者主控台观察进度并确认新 SSH 主机指纹，再用 `root` 登录。
+3. 核对后输入 `ERASE /dev/vda`。程序不会自行重开机。**重开机前**可用 `sudo ./debian13-dd.sh cancel` 取消；要安装才手动重开机。从业者主控台观察进度并确认新 SSH 主机指纹，再用 `root` 登录。
 
 ### 唯读范例
 
 ```sh
-sudo ./debian13-dd plan --disk /dev/vda --mode raw --region cn --password --port 2222
-sudo ./debian13-dd plan --disk /dev/sda --region global --key ./admin.pub \
+sudo ./debian13-dd.sh plan --disk /dev/vda --mode raw --region cn --password --port 2222
+sudo ./debian13-dd.sh plan --disk /dev/sda --region global --key ./admin.pub \
   --interface ens3 --address 192.0.2.10/32 --gateway 198.51.100.1 --dns 1.1.1.1
-sudo ./debian13-dd plan --disk /dev/nvme0n1 --key ./admin.pub \
+sudo ./debian13-dd.sh plan --disk /dev/nvme0n1 --key ./admin.pub \
   --address 2001:db8::10/128 --gateway fe80::1 --dns 2606:4700:4700::1111
 ```
 
@@ -65,7 +65,7 @@ infocmp -x xterm-ghostty
 journalctl -u debian13-dd.service
 ```
 
-Ghostty 为 `ncurses-term` 系统级 terminfo，不装图形界面、不强制改 `TERM`。`make build` 产生 `dist/debian13-dd`。`make test` 需要 ShellCheck、cpio、GNU tar、xz、GRUB script-check。`PYTHONPATH=src python3 tests/vm.py /tmp/dd-lab --mode netboot --port 2222` 创建隔离的 QEMU amd64 测试机；改用 `--mode raw --static` 测 `/32`。新目录含私密密钥与纪录，验证完关闭 VM。arm64、业者特殊网络与固件组合请先自行实测。
+Ghostty 为 `ncurses-term` 系统级 terminfo，不装图形界面、不强制改 `TERM`。`make build` 产生 `dist/debian13-dd.sh`。`make test` 需要 ShellCheck、cpio、GNU tar、xz、GRUB script-check。`bash tests/vm.sh /tmp/dd-lab netboot 2222` 创建隔离的 QEMU amd64 测试机；改用 `bash tests/vm.sh /tmp/dd-raw raw 2223` 测 `/32`。新目录含私密密钥与纪录，验证完关闭 VM。arm64、业者特殊网络与固件组合请先自行实测。
 
 ## 致谢
 
