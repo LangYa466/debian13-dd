@@ -2,7 +2,7 @@
 # Exercise the packaged installer against a new virtual disk only.
 set -euo pipefail
 umask 077
-source <(sed '$d' dist/debian13-dd.sh)
+source <(sed '$d' dist/reinstall.sh)
 lab=$(realpath -m "$1")
 mkdir -m700 "$lab"
 mode=$2

@@ -4,7 +4,7 @@
 
 Reinstall Debian 13 on a Linux VPS with one Bash script. No Python required. Includes `wget`, `sudo`, `curl` and `xterm-ghostty` (terminfo).
 
-> **Experimental. The next boot after `prepare` wipes the entire disk.** Back up off-host and check rescue access first.
+> **Experimental. The next boot after `debian` / `dd` wipes the entire disk.** Back up off-host and check rescue access first.
 
 ## Quick start
 
@@ -35,18 +35,16 @@ Both need Internet during installation. RAW also needs APT on first boot. Set as
 ### 1. Download and check the disk
 
 ```bash
-base=https://github.com/LangYa466/debian13-dd/releases/download/v0.2.0
-curl -fsSLO "$base/debian13-dd.sh" || wget -O debian13-dd.sh "$base/debian13-dd.sh"
-sha=d3a4be029d9d84cd9be4740bf5da468b11e458068a7007d26349d5fcd9f086ff
-echo "$sha  debian13-dd.sh" | sha256sum -c - && lsblk -d -o NAME,SIZE,TYPE
+url=https://github.com/LangYa466/debian13-dd/releases/download/v0.3.0/reinstall.sh
+curl -fsSLO "$url" || wget -O reinstall.sh "$url"
 ```
 
-Continue only if the checksum passes. Replace `/dev/vda` with your whole disk, not a partition.
+The script detects the only disk and stops if there are multiple disks. Preview with `bash reinstall.sh plan`.
 
 ### 2. Prepare Debian 13
 
 ```bash
-bash debian13-dd.sh prepare --disk /dev/vda --password
+bash reinstall.sh debian 13
 ```
 
 Check the disk, type `ERASE /dev/vda` with your disk name, then enter a new root password twice (12–127 bytes). The script does not reboot.
@@ -62,7 +60,7 @@ Watch the provider console. Verify the new host fingerprint there before SSH log
 ## Cancel before reboot
 
 ```bash
-bash debian13-dd.sh cancel
+bash reinstall.sh reset
 ```
 
 ## Other installation options
@@ -72,19 +70,19 @@ Use **one** of these instead of step 2.
 **Mainland China** · If GitHub is blocked, download the script elsewhere and upload it first.
 
 ```bash
-bash debian13-dd.sh prepare --disk /dev/vda --password --region cn
+bash reinstall.sh debian 13 --region cn
 ```
 
-**RAW DD** · 2 GiB RAM / 1600 MiB `/boot`
+**RAW DD** (Debian 13 generic only, also `bash reinstall.sh debian --ci`) · 2 GiB RAM / 1600 MiB `/boot`
 
 ```bash
-bash debian13-dd.sh prepare --disk /dev/vda --password --mode raw
+bash reinstall.sh dd
 ```
 
 **SSH public key** · No password login.
 
 ```bash
-bash debian13-dd.sh prepare --disk /dev/vda --key ./admin.pub
+bash reinstall.sh debian 13 --ssh-key ./admin.pub
 ```
 
 <details>
@@ -93,10 +91,10 @@ bash debian13-dd.sh prepare --disk /dev/vda --key ./admin.pub
 Replace the example addresses. `plan` is read-only. Change `plan` to `prepare` after checking the output.
 
 ```bash
-bash debian13-dd.sh plan --disk /dev/vda --mode raw --region cn --password --port 2222
-bash debian13-dd.sh plan --disk /dev/sda --region global --key ./admin.pub \
+bash reinstall.sh plan --disk /dev/vda --mode raw --region cn --password --ssh-port 2222
+bash reinstall.sh plan --disk /dev/sda --region global --key ./admin.pub \
   --interface ens3 --address 192.0.2.10/32 --gateway 198.51.100.1 --dns 1.1.1.1
-bash debian13-dd.sh plan --disk /dev/nvme0n1 --key ./admin.pub \
+bash reinstall.sh plan --disk /dev/nvme0n1 --key ./admin.pub \
   --address 2001:db8::10/128 --gateway fe80::1 --dns 2606:4700:4700::1111
 ```
 
@@ -123,7 +121,7 @@ journalctl -u debian13-dd.service
 <details>
 <summary>Build and test</summary>
 
-Ghostty support means system-wide terminfo via `ncurses-term`, not a GUI or forced `TERM`. Build: `make build` → `dist/debian13-dd.sh`. `make test` requires ShellCheck, cpio, GNU tar, xz and GRUB script-check. `bash tests/vm.sh /tmp/dd-lab netboot 2222` exercises an isolated QEMU amd64 guest using a new directory; use `bash tests/vm.sh /tmp/dd-raw raw 2223` for a routed `/32`. Logs and a temporary SSH key are private to that directory. Stop the VM after verification. Treat arm64, provider-specific networks and firmware combinations as unverified unless tested on your hardware.
+Ghostty support means system-wide terminfo via `ncurses-term`, not a GUI or forced `TERM`. Build: `make build` → `dist/reinstall.sh`. `make test` requires ShellCheck, cpio, GNU tar, xz and GRUB script-check. `bash tests/vm.sh /tmp/dd-lab netboot 2222` exercises an isolated QEMU amd64 guest using a new directory; use `bash tests/vm.sh /tmp/dd-raw raw 2223` for a routed `/32`. Logs and a temporary SSH key are private to that directory. Stop the VM after verification. Treat arm64, provider-specific networks and firmware combinations as unverified unless tested on your hardware.
 
 </details>
 

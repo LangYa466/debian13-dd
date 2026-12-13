@@ -17,8 +17,12 @@ die() {
 
 usage() {
   cat <<'HELP'
-debian13-dd.sh plan|prepare --disk DEVICE (--key FILE | --password | both)
-debian13-dd.sh cancel
+bash reinstall.sh debian [13] [--ci]   Install Debian 13 (--ci uses RAW)
+bash reinstall.sh dd                   Write the Debian 13 generic image
+bash reinstall.sh reset                Cancel before reboot
+bash reinstall.sh plan|prepare [--disk DEVICE] [--key FILE | --password | both]
+  Single disk only. Prompts for a root password unless a key is supplied.
+  --ssh-key FILE (alias --key)  --ssh-port PORT (alias --port)
   --mode netboot|raw   --region auto|global|cn    --mirror HOST
   --image FILE --sha512 HEX   Official generic .tar.xz in RAW mode
   --hostname NAME      --timezone ZONE            --port SSH_PORT
@@ -42,30 +46,46 @@ add_key() {
 }
 
 parse() {
+  local requested_mode='' explicit_mode=''
   action=${1:---help}
   case $action in
-    plan|prepare|cancel) shift ;;
+    debian)
+      shift
+      if [[ ${1:-} == 13 ]]; then shift; fi
+      action=prepare
+      ;;
+    dd) shift; action=prepare; requested_mode=raw ;;
+    cancel|reset) shift; action=cancel ;;
+    plan|prepare) shift ;;
     -h|--help) usage; exit ;;
-    *) die 'Expected plan, prepare or cancel' ;;
+    *) die 'Expected debian, dd, reset, plan, prepare or cancel' ;;
   esac
   while (( $# )); do
     case $1 in
       -h|--help) usage; exit ;;
+      --ci) requested_mode=raw; shift; continue ;;
       --password) password=yes; shift; continue ;;
     esac
     [[ -n ${2:-} ]] || die "Missing value for $1"
     case $1 in
-      --key) add_key "$2" ;;
+      --key|--ssh-key) add_key "$2" ;;
+      --ssh-port) port=$2 ;;
+      --mode) mode=$2; explicit_mode=$2 ;;
       --address) addresses+=("$2") ;;
       --gateway) gateways+=("$2") ;;
       --dns) servers+=("$2") ;;
       --confirm-erase) confirm=$2 ;;
-      --disk|--mode|--region|--mirror|--image|--sha512|--hostname|--timezone|--interface|--port|--serial)
+      --disk|--region|--mirror|--image|--sha512|--hostname|--timezone|--interface|--port|--serial)
         printf -v "${1#--}" '%s' "$2" ;;
       *) die "Unknown option: $1" ;;
     esac
     shift 2
   done
+  if [[ $requested_mode ]]; then
+    [[ ${explicit_mode:-raw} == raw ]] || die 'Conflicting installation modes'
+    mode=raw
+  fi
+  if [[ ! $keys ]]; then password=yes; fi
 }
 
 validate() {
@@ -117,9 +137,11 @@ main() {
   fi
   validate
   select_nic
+  if [[ ! $disk ]]; then disk=$(single_disk); fi
   preflight
   echo "Debian 13 $arch $mode $region $hostname $timezone root:$port password=$password"
   network
+  lsblk -o NAME,SIZE,TYPE,MOUNTPOINT "$disk"
   echo "Next boot after prepare ERASES ALL partitions on $disk ($size bytes)."
   [[ $action == prepare ]] || return 0
   if [[ ! $confirm ]]; then

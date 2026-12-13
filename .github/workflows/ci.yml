@@ -15,5 +15,5 @@ jobs:
         with:
           name: debian13-dd
           path: |
-            dist/debian13-dd.sh
+            dist/reinstall.sh
             dist/SHA256SUMS

@@ -4,7 +4,7 @@
 
 一个 Bash 脚本重装 Debian 13，无需 Python。 预装 `wget`, `sudo`, `curl` 和 `xterm-ghostty` (terminfo).
 
-> **实验版。`prepare` 后下次启动会清空整块磁盘。** 请先异地备份，确认救援控制台可用。
+> **实验版。`debian` / `dd` 后下次启动会清空整块磁盘。** 请先异地备份，确认救援控制台可用。
 
 ## 快速开始
 
@@ -35,18 +35,16 @@ apt install bash tar xz-utils gzip cpio curl wget ca-certificates gpgv util-linu
 ### 1. 下载并确认磁盘
 
 ```bash
-base=https://github.com/LangYa466/debian13-dd/releases/download/v0.2.0
-curl -fsSLO "$base/debian13-dd.sh" || wget -O debian13-dd.sh "$base/debian13-dd.sh"
-sha=d3a4be029d9d84cd9be4740bf5da468b11e458068a7007d26349d5fcd9f086ff
-echo "$sha  debian13-dd.sh" | sha256sum -c - && lsblk -d -o NAME,SIZE,TYPE
+url=https://github.com/LangYa466/debian13-dd/releases/download/v0.3.0/reinstall.sh
+curl -fsSLO "$url" || wget -O reinstall.sh "$url"
 ```
 
-只有看到 `debian13-dd.sh: OK` 才继续。把 `/dev/vda` 换成整块磁盘，不要填分区。
+脚本会自动选择唯一的磁盘，多盘时停止。仅预览可用 `bash reinstall.sh plan`。
 
 ### 2. 准备重装 Debian 13
 
 ```bash
-bash debian13-dd.sh prepare --disk /dev/vda --password
+bash reinstall.sh debian 13
 ```
 
 核对磁盘后，按提示输入 `ERASE /dev/vda`（换成你的磁盘），再输入两次新 root 密码（12–127 字节）。脚本不会自动重启。
@@ -62,7 +60,7 @@ reboot
 ## 取消重装（仅限重启前）
 
 ```bash
-bash debian13-dd.sh cancel
+bash reinstall.sh reset
 ```
 
 ## 其他安装方式
@@ -72,19 +70,19 @@ bash debian13-dd.sh cancel
 **中国大陆镜像** · 如果无法访问 GitHub，先在其他电脑下载脚本再上传。
 
 ```bash
-bash debian13-dd.sh prepare --disk /dev/vda --password --region cn
+bash reinstall.sh debian 13 --region cn
 ```
 
-**RAW DD** · 2 GiB RAM / 1600 MiB `/boot`
+**RAW DD**（仅 Debian 13 generic，也可用 `bash reinstall.sh debian --ci`） · 2 GiB RAM / 1600 MiB `/boot`
 
 ```bash
-bash debian13-dd.sh prepare --disk /dev/vda --password --mode raw
+bash reinstall.sh dd
 ```
 
 **SSH 公钥** · 禁用密码登录。
 
 ```bash
-bash debian13-dd.sh prepare --disk /dev/vda --key ./admin.pub
+bash reinstall.sh debian 13 --ssh-key ./admin.pub
 ```
 
 <details>
@@ -93,10 +91,10 @@ bash debian13-dd.sh prepare --disk /dev/vda --key ./admin.pub
 请替换示例地址。`plan` 只检查不写入，确认后把 `plan` 改成 `prepare`。
 
 ```bash
-bash debian13-dd.sh plan --disk /dev/vda --mode raw --region cn --password --port 2222
-bash debian13-dd.sh plan --disk /dev/sda --region global --key ./admin.pub \
+bash reinstall.sh plan --disk /dev/vda --mode raw --region cn --password --ssh-port 2222
+bash reinstall.sh plan --disk /dev/sda --region global --key ./admin.pub \
   --interface ens3 --address 192.0.2.10/32 --gateway 198.51.100.1 --dns 1.1.1.1
-bash debian13-dd.sh plan --disk /dev/nvme0n1 --key ./admin.pub \
+bash reinstall.sh plan --disk /dev/nvme0n1 --key ./admin.pub \
   --address 2001:db8::10/128 --gateway fe80::1 --dns 2606:4700:4700::1111
 ```
 
@@ -123,7 +121,7 @@ journalctl -u debian13-dd.service
 <details>
 <summary>构建与测试</summary>
 
-Ghostty 为 `ncurses-term` 系统级 terminfo，不装图形界面、不强制改 `TERM`。`make build` 产生 `dist/debian13-dd.sh`。`make test` 需要 ShellCheck、cpio、GNU tar、xz、GRUB script-check。`bash tests/vm.sh /tmp/dd-lab netboot 2222` 创建隔离的 QEMU amd64 测试机；改用 `bash tests/vm.sh /tmp/dd-raw raw 2223` 测 `/32`。新目录含私密密钥与纪录，验证完关闭 VM。arm64、业者特殊网络与固件组合请先自行实测。
+Ghostty 为 `ncurses-term` 系统级 terminfo，不装图形界面、不强制改 `TERM`。`make build` 产生 `dist/reinstall.sh`。`make test` 需要 ShellCheck、cpio、GNU tar、xz、GRUB script-check。`bash tests/vm.sh /tmp/dd-lab netboot 2222` 创建隔离的 QEMU amd64 测试机；改用 `bash tests/vm.sh /tmp/dd-raw raw 2223` 测 `/32`。新目录含私密密钥与纪录，验证完关闭 VM。arm64、业者特殊网络与固件组合请先自行实测。
 
 </details>
 

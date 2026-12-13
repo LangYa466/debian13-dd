@@ -34,12 +34,19 @@ cancel() {
   echo 'Installation cancelled'
 }
 
+single_disk() {
+  local disks
+  disks=$(lsblk -dnpo NAME,TYPE | awk '$2=="disk" && $1!~/^\/dev\/zram/{print $1}') ||
+    die 'Cannot enumerate disks'
+  [[ $disks && $disks != *$'\n'* ]] || die 'Expected exactly one disk'
+  echo "$disks"
+}
+
 disk_info() {
-  local disks types digest path devices id
+  local types digest path devices id
   [[ $disk =~ ^/dev/((sd|vd|xvd)[a-z]+|nvme[0-9]+n[0-9]+)$ && -b $disk ]] ||
     die 'Specify a whole disk'
-  disks=$(lsblk -dnpo NAME,TYPE | awk '$2=="disk" && $1!~/^\/dev\/zram/{print $1}')
-  [[ $disks == "$disk" ]] || die 'Expected exactly one disk'
+  [[ $(single_disk) == "$disk" ]] || die 'Selected disk does not match'
   types=$(lsblk -nro TYPE "$disk")
   [[ ! $(sed '/^disk$/d;/^part$/d' <<<"$types") ]] || die 'Unsupported storage'
   devices=$(lsblk -nro MAJ:MIN "$disk")
@@ -123,5 +130,5 @@ EOF
   next=$(pending)
   [[ $next == "$entry" ]] || die 'Could not arm GRUB'
   trap - EXIT
-  echo 'Armed for next boot. To cancel: ./debian13-dd.sh cancel'
+  printf 'Armed. Run reboot to install, or bash %q reset to cancel.\n' "$0"
 }

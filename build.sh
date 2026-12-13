@@ -21,7 +21,7 @@ mkdir -p dist
   echo ASSET
   echo '}'
   echo 'main "$@"'
-} >dist/debian13-dd.sh
-chmod 755 dist/debian13-dd.sh
+} >dist/reinstall.sh
+chmod 755 dist/reinstall.sh
 cd dist
-sha256sum debian13-dd.sh >SHA256SUMS
+sha256sum reinstall.sh >SHA256SUMS
