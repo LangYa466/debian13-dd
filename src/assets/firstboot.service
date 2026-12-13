@@ -1,0 +1,15 @@
+[Unit]
+Description=Finish Debian 13 packages and Ghostty terminfo
+After=network-online.target cloud-config.service
+Wants=network-online.target
+ConditionPathExists=!/var/lib/debian13-dd.ready
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/debian13-dd-firstboot
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target
