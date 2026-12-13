@@ -66,3 +66,10 @@ journalctl -u debian13-dd.service
 ```
 
 Ghostty support means system-wide terminfo via `ncurses-term`, not a GUI or forced `TERM`. Build: `make build` → `dist/debian13-dd`. `make test` requires ShellCheck, cpio, GNU tar, xz and GRUB script-check. `PYTHONPATH=src python3 tests/vm.py /tmp/dd-lab --mode netboot --port 2222` exercises an isolated QEMU amd64 guest using a new directory; use `--mode raw --static` for a routed `/32`. Logs and a temporary SSH key are private to that directory. Stop the VM after verification. Treat arm64, provider-specific networks and firmware combinations as unverified unless tested on your hardware.
+
+## Thanks
+
+Thanks to the maintainers and contributors of two projects that inspired debian13-dd:
+
+- [bohanwood/debi](https://github.com/bohanwood/debi) — booting Debian Installer through GRUB and automating installation with preseed.
+- [bin456789/reinstall](https://github.com/bin456789/reinstall) — deploying RAW images and handling VPS networking, especially `/32` and `/128` routes.

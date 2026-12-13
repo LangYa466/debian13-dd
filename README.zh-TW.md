@@ -66,3 +66,10 @@ journalctl -u debian13-dd.service
 ```
 
 Ghostty 為 `ncurses-term` 系統級 terminfo，不裝圖形介面、不強制改 `TERM`。`make build` 產生 `dist/debian13-dd`。`make test` 需要 ShellCheck、cpio、GNU tar、xz、GRUB script-check。`PYTHONPATH=src python3 tests/vm.py /tmp/dd-lab --mode netboot --port 2222` 建立隔離的 QEMU amd64 測試機；改用 `--mode raw --static` 測 `/32`。新目錄含私密金鑰與紀錄，驗證完關閉 VM。arm64、業者特殊網路與韌體組合請先自行實測。
+
+## 致謝
+
+感謝以下兩個專案的維護者與貢獻者，為 debian13-dd 的設計提供靈感：
+
+- [bohanwood/debi](https://github.com/bohanwood/debi) — 透過 GRUB 啟動 Debian 安裝程式，並以 preseed 自動完成安裝。
+- [bin456789/reinstall](https://github.com/bin456789/reinstall) — RAW 映像部署與 VPS 網路設定，尤其是 `/32` 和 `/128` 路由的處理方式。
