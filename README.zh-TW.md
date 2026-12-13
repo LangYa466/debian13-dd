@@ -128,7 +128,17 @@ journalctl -u debian13-dd.service
 <details>
 <summary>建置與測試</summary>
 
-Ghostty 為 `ncurses-term` 系統級 terminfo，不裝圖形介面、不強制改 `TERM`。`make build` 產生 `dist/reinstall.sh`。`make test` 需要 ShellCheck、cpio、GNU tar、xz、GRUB script-check / editenv。`bash tests/vm.sh /tmp/dd-lab netboot 2222` 建立隔離的 QEMU amd64 測試機；改用 `bash tests/vm.sh /tmp/dd-raw raw 2223` 測 `/32`。新目錄含測試金鑰或 RAW 測試密碼與紀錄，驗證完關閉 VM。arm64、業者特殊網路與韌體組合請先自行實測。
+Ghostty 為 `ncurses-term` 系統級 terminfo，不裝圖形介面、不強制改 `TERM`。`make build` 產生 `dist/reinstall.sh`。`make test` 需要 ShellCheck、cpio、GNU tar、xz、GRUB script-check / editenv。
+
+在 amd64 Linux 主機安裝 `qemu-system-arm` 和 `qemu-efi-aarch64`（Debian 套件名）。韌體不在 `/usr/share/AAVMF` 時請設定 `AAVMF_DIR`。
+
+```bash
+make build
+bash tests/vm.sh /tmp/dd-net netboot 2222 arm64
+bash tests/vm.sh /tmp/dd-raw raw 2223 arm64
+```
+
+每台 VM 各開一個終端。測 x86 時把 `arm64` 換成 `amd64`。Netboot 用 DHCP，測試私鑰在 `/tmp/dd-net/key`；RAW 用 `/32`，測試密碼在 `/tmp/dd-raw/password`。以 root 連線至本機的 2222 或 2223 埠。請使用新目錄，關機後清除。QEMU 測試不涵蓋實體韌體或業者特殊網路。
 
 </details>
 

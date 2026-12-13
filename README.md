@@ -128,7 +128,17 @@ journalctl -u debian13-dd.service
 <details>
 <summary>Build and test</summary>
 
-Ghostty support means system-wide terminfo via `ncurses-term`, not a GUI or forced `TERM`. Build: `make build` → `dist/reinstall.sh`. `make test` requires ShellCheck, cpio, GNU tar, xz and GRUB script-check / editenv. `bash tests/vm.sh /tmp/dd-lab netboot 2222` exercises an isolated QEMU amd64 guest using a new directory; use `bash tests/vm.sh /tmp/dd-raw raw 2223` for a routed `/32`. Logs and a temporary SSH key or RAW test password are private to that directory. Stop the VM after verification. Treat arm64, provider-specific networks and firmware combinations as unverified unless tested on your hardware.
+Ghostty support means system-wide terminfo via `ncurses-term`, not a GUI or forced `TERM`. Build: `make build` → `dist/reinstall.sh`. `make test` requires ShellCheck, cpio, GNU tar, xz and GRUB script-check / editenv.
+
+On an amd64 Linux host, install `qemu-system-arm` and `qemu-efi-aarch64` (Debian packages). Set `AAVMF_DIR` if the firmware is outside `/usr/share/AAVMF`.
+
+```bash
+make build
+bash tests/vm.sh /tmp/dd-net netboot 2222 arm64
+bash tests/vm.sh /tmp/dd-raw raw 2223 arm64
+```
+
+Run one command per terminal. Replace `arm64` with `amd64` for x86. Netboot uses DHCP and writes an SSH key to `/tmp/dd-net/key`. RAW uses a routed `/32` and writes its test password to `/tmp/dd-raw/password`. Connect as root on localhost, port 2222 or 2223. Use new directories and remove them after shutdown. QEMU tests do not cover physical firmware or provider-specific networking.
 
 </details>
 
