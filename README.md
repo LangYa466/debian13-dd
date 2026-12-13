@@ -13,15 +13,15 @@ Run as `root` on a single-disk GRUB 2 server with DHCP. For static IPs, use the 
 <details>
 <summary>Requirements and missing packages</summary>
 
-- Linux amd64 BIOS/UEFI or arm64 UEFI, one writable disk ≥4 GiB with 512-byte logical sectors, one selected Ethernet NIC. Plain ext2/3/4 or XFS `/boot`. GRUB must load `custom.cfg` and support `next_entry` and writable `grubenv`. Existing `custom.cfg` is never replaced.
+- Linux amd64 BIOS/UEFI or arm64 UEFI, one writable disk ≥4 GiB with 512-byte logical sectors, one selected Ethernet NIC. Plain ext2/3/4 or XFS `/boot`. GRUB must load `custom.cfg` and support `next_entry` and an existing, writable `grubenv`. Existing `custom.cfg` is never replaced.
 - No containers, Secure Boot, software RAID, LVM, encrypted storage, bridges, bonds or VLANs. Firmware, disk drivers, connectivity after reboot and provider routing cannot be guaranteed by `plan`.
-- Root, Bash 4.4+, GNU tar, xz, gzip, cpio, curl or wget, CA certificates, gpgv, util-linux, GRUB tools, ssh-keygen for keys, openssl for passwords. Debian/Ubuntu: 
+- Root, Bash 4.4+, GNU tar, xz, gzip, cpio, curl or wget, CA certificates, gpgv, util-linux, GRUB tools, ssh-keygen for keys, openssl for passwords. Debian/Ubuntu:
 
 ```bash
 apt install bash tar xz-utils gzip cpio curl wget ca-certificates gpgv util-linux grub-common grub2-common openssh-client openssl
 ```
 
- Do not change your bootloader just to run this tool.
+Do not change your bootloader just to run this tool.
 
 | Mode | How it works | RAM | Free on `/boot` |
 |---|---|---:|---:|
@@ -32,10 +32,10 @@ Both need Internet during installation. RAW also needs APT on first boot. Set as
 
 </details>
 
-### 1. Download and check the disk
+### 1. Download
 
 ```bash
-url=https://github.com/LangYa466/debian13-dd/releases/download/v0.4.0/reinstall.sh
+url=https://github.com/LangYa466/debian13-dd/releases/download/v0.4.1/reinstall.sh
 curl -fsSLO "$url" || wget -O reinstall.sh "$url"
 ```
 
@@ -107,6 +107,7 @@ bash reinstall.sh plan --disk /dev/nvme0n1 --key ./admin.pub \
 - Skip the menu with `--password` to generate a password or `--ssh-key FILE` for key-only login. Repeat `--ssh-key` for multiple keys. Do not combine the two methods. Open `--ssh-port` (default 22) in your firewall.
 - Unattended installs require a public key and `--confirm-erase DISK`. Keep `/boot` private: it temporarily holds the password hash.
 - `--interface NAME` selects by MAC. Static mode needs CIDR, one gateway per family and reachable DNS. Repeat `--address`, `--gateway`, `--dns` for dual stack; omitted families are not autoconfigured in static mode. `--hostname debian`, `--timezone UTC`, `--serial ttyS0|ttyAMA0|hvc0`.
+- With DHCP, `--dns IP` overrides automatic DNS both during installation and on the installed system.
 
 </details>
 
@@ -127,7 +128,7 @@ journalctl -u debian13-dd.service
 <details>
 <summary>Build and test</summary>
 
-Ghostty support means system-wide terminfo via `ncurses-term`, not a GUI or forced `TERM`. Build: `make build` → `dist/reinstall.sh`. `make test` requires ShellCheck, cpio, GNU tar, xz and GRUB script-check. `bash tests/vm.sh /tmp/dd-lab netboot 2222` exercises an isolated QEMU amd64 guest using a new directory; use `bash tests/vm.sh /tmp/dd-raw raw 2223` for a routed `/32`. Logs and a temporary SSH key or RAW test password are private to that directory. Stop the VM after verification. Treat arm64, provider-specific networks and firmware combinations as unverified unless tested on your hardware.
+Ghostty support means system-wide terminfo via `ncurses-term`, not a GUI or forced `TERM`. Build: `make build` → `dist/reinstall.sh`. `make test` requires ShellCheck, cpio, GNU tar, xz and GRUB script-check / editenv. `bash tests/vm.sh /tmp/dd-lab netboot 2222` exercises an isolated QEMU amd64 guest using a new directory; use `bash tests/vm.sh /tmp/dd-raw raw 2223` for a routed `/32`. Logs and a temporary SSH key or RAW test password are private to that directory. Stop the VM after verification. Treat arm64, provider-specific networks and firmware combinations as unverified unless tested on your hardware.
 
 </details>
 

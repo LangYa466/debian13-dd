@@ -13,7 +13,7 @@
 <details>
 <summary>系统要求与缺少软件包时的安装命令</summary>
 
-- Linux amd64 BIOS／UEFI 或 arm64 UEFI，单一可写磁盘 ≥4 GiB、512 字节逻辑磁区。选一张以太网卡。`/boot` 为一般 ext2/3/4 或 XFS。GRUB 必须加载 `custom.cfg`，支持 `next_entry` 且 `grubenv` 可写。若已有自订菜单档就停止。
+- Linux amd64 BIOS／UEFI 或 arm64 UEFI，单一可写磁盘 ≥4 GiB、512 字节逻辑磁区。选一张以太网卡。`/boot` 为一般 ext2/3/4 或 XFS。GRUB 必须加载 `custom.cfg`，支持 `next_entry` 且 `grubenv` 已存在且可写。若已有自订菜单档就停止。
 - 不支持容器、Secure Boot、软件 RAID、LVM、加密磁盘、桥接、绑定或 VLAN。`plan` 无法保证固件、驱动与业者路由在重开机后可用。
 - 需要 root、Bash 4.4+、GNU tar、xz、gzip、cpio、curl / wget、CA 凭证、gpgv、util-linux、GRUB 工具、公钥用 ssh-keygen、密码用 openssl。Debian／Ubuntu：
 
@@ -32,10 +32,10 @@ apt install bash tar xz-utils gzip cpio curl wget ca-certificates gpgv util-linu
 
 </details>
 
-### 1. 下载并确认磁盘
+### 1. 下载脚本
 
 ```bash
-url=https://github.com/LangYa466/debian13-dd/releases/download/v0.4.0/reinstall.sh
+url=https://github.com/LangYa466/debian13-dd/releases/download/v0.4.1/reinstall.sh
 curl -fsSLO "$url" || wget -O reinstall.sh "$url"
 ```
 
@@ -107,6 +107,7 @@ bash reinstall.sh plan --disk /dev/nvme0n1 --key ./admin.pub \
 - 跳过菜单：`--password` 自动生成密码，或 `--ssh-key FILE` 仅用公钥。可重复指定公钥，不能与密码同时使用。请先在防火墙放行 `--ssh-port`（默认 22）。
 - 非交互安装须提供公钥和 `--confirm-erase DISK`。`/boot` 暂存密码哈希，请限制访问。
 - `--interface NAME` 依 MAC 配对。静态网络需要 CIDR、每个地址族一个闸道、可达的 DNS。双栈重复传入 `--address`、`--gateway`、`--dns`。静态模式不自动设置未指定的地址族。另有 `--hostname debian`、`--timezone UTC`、`--serial ttyS0|ttyAMA0|hvc0`。
+- 使用 DHCP 时，`--dns IP` 会在安装期间和新系统中替代自动获取的 DNS。
 
 </details>
 
@@ -127,7 +128,7 @@ journalctl -u debian13-dd.service
 <details>
 <summary>构建与测试</summary>
 
-Ghostty 为 `ncurses-term` 系统级 terminfo，不装图形界面、不强制改 `TERM`。`make build` 产生 `dist/reinstall.sh`。`make test` 需要 ShellCheck、cpio、GNU tar、xz、GRUB script-check。`bash tests/vm.sh /tmp/dd-lab netboot 2222` 创建隔离的 QEMU amd64 测试机；改用 `bash tests/vm.sh /tmp/dd-raw raw 2223` 测 `/32`。新目录含测试密钥或 RAW 测试密码与记录，验证完关闭 VM。arm64、业者特殊网络与固件组合请先自行实测。
+Ghostty 为 `ncurses-term` 系统级 terminfo，不装图形界面、不强制改 `TERM`。`make build` 产生 `dist/reinstall.sh`。`make test` 需要 ShellCheck、cpio、GNU tar、xz、GRUB script-check / editenv。`bash tests/vm.sh /tmp/dd-lab netboot 2222` 创建隔离的 QEMU amd64 测试机；改用 `bash tests/vm.sh /tmp/dd-raw raw 2223` 测 `/32`。新目录含测试密钥或 RAW 测试密码与记录，验证完关闭 VM。arm64、业者特殊网络与固件组合请先自行实测。
 
 </details>
 

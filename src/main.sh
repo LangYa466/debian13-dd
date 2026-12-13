@@ -55,7 +55,11 @@ parse() {
       action=prepare
       ;;
     dd) shift; action=prepare; requested_mode=raw ;;
-    cancel|reset) shift; action=cancel ;;
+    cancel|reset)
+      [[ $# == 1 ]] || die 'reset takes no arguments'
+      action=cancel
+      return 0
+      ;;
     plan|prepare) shift ;;
     -h|--help) usage; exit ;;
     *) die 'Expected debian, dd, reset, plan, prepare or cancel' ;;
@@ -73,12 +77,19 @@ parse() {
         add_key "$line" || die 'Expected one valid SSH public key per file'
         ;;
       --ssh-port) port=$2 ;;
-      --mode) mode=$2; explicit_mode=$2 ;;
+      --mode)
+        [[ ! $explicit_mode || $explicit_mode == "$2" ]] || die 'Conflicting modes'
+        mode=$2; explicit_mode=$2
+        ;;
+      --disk)
+        [[ ! $disk || $disk == "$2" ]] || die 'Conflicting disks'
+        disk=$2
+        ;;
       --address) addresses+=("$2") ;;
       --gateway) gateways+=("$2") ;;
       --dns) servers+=("$2") ;;
       --confirm-erase) confirm=$2 ;;
-      --disk|--region|--mirror|--image|--sha512|--hostname|--timezone|--interface|--port|--serial)
+      --region|--mirror|--image|--sha512|--hostname|--timezone|--interface|--port|--serial)
         printf -v "${1#--}" '%s' "$2" ;;
       *) die "Unknown option: $1" ;;
     esac
@@ -132,9 +143,6 @@ generate_password() {
 choose_login() {
   set +x
   local choice line value
-  if [[ $confirm && $confirm != "$disk" ]]; then
-    die 'Disk confirmation mismatch'
-  fi
   if [[ $keys ]]; then
     [[ -t 0 || $confirm ]] || die 'Unattended use requires --confirm-erase DEVICE'
     return 0
@@ -179,6 +187,7 @@ main() {
   validate
   select_nic
   if [[ ! $disk ]]; then disk=$(single_disk); fi
+  [[ ! $confirm || $confirm == "$disk" ]] || die 'Disk confirmation mismatch'
   preflight
   echo "Debian 13 $arch $mode $region $hostname $timezone root:$port"
   network

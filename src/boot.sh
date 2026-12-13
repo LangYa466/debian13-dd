@@ -9,12 +9,14 @@ grub_tools() {
     fi
   done
   [[ $custom ]] || die 'GRUB 2 required'
-  command -v "$grub-editenv" "$grub-reboot" "$grub-script-check" >/dev/null ||
-    die 'Missing GRUB tools'
+  grubenv=${custom%/*}/grubenv
+  command -v "$grub-editenv" >/dev/null || die "Missing $grub-editenv"
 }
 
 pending() {
-  "$grub-editenv" - list | sed -n 's/^next_entry=//p'
+  # Even `grub-editenv list` creates a missing environment block.
+  [[ -f $grubenv && -s $grubenv ]] || die "Missing or empty $grubenv"
+  "$grub-editenv" "$grubenv" list | sed -n 's/^next_entry=//p'
 }
 
 cancel() {
@@ -22,7 +24,7 @@ cancel() {
   [[ -f $stage/menu && ! -L $stage ]] || die 'No staged installation'
   next=$(pending)
   if [[ $next == "$entry" ]]; then
-    "$grub-editenv" - unset next_entry
+    "$grub-editenv" "$grubenv" unset next_entry
     next=$(pending)
     [[ $next != "$entry" ]] || die 'Failed to clear next_entry'
   fi
@@ -78,11 +80,15 @@ preflight() {
   command -v curl >/dev/null || command -v wget >/dev/null || die 'Need curl or wget'
   disk_info
   grub_tools
+  for tool in "$grub-reboot" "$grub-script-check"; do
+    command -v "$tool" >/dev/null || die "Missing $tool"
+  done
   for word in custom.cfg next_entry load_env save_env; do
     grep -Fq "$word" "${custom%/*}/grub.cfg" || die "GRUB lacks $word"
   done
   next=$(pending)
-  [[ ! $next && ! -e $stage && ! -e $custom && ! -L $custom ]] || die 'Boot already configured'
+  [[ ! $next && ! -e $stage && ! -L $stage && ! -e $custom && ! -L $custom ]] ||
+    die 'Boot already configured'
   read -r target fs uuid < <(findmnt -nro TARGET,FSTYPE,UUID -T /boot)
   [[ $fs =~ ^(ext[234]|xfs)$ && $uuid =~ ^[a-fA-F0-9-]+$ ]] || die 'Unsupported boot filesystem'
   case $target in
@@ -104,20 +110,25 @@ rollback() {
   fi
 }
 
-prepare() {
-  local console='' before="$size $fingerprint" next
-  mkdir -m700 "$stage"
-  trap rollback EXIT
-  work=$stage/work
-  mkdir "$work"
+write_menu() {
+  local console=''
   if [[ $serial ]]; then console="console=tty0 console=$serial,115200n8"; fi
-  cat >"$stage/menu" <<EOF
+  cat <<EOF
 menuentry 'Install Debian 13 (erase disk)' --id $entry {
   search --no-floppy --fs-uuid --set=root $uuid
   linux $boot_path/linux auto=true priority=critical $console ---
   initrd $boot_path/initrd.gz
 }
 EOF
+}
+
+prepare() {
+  local before="$size $fingerprint" next
+  mkdir -m700 "$stage"
+  trap rollback EXIT
+  work=$stage/work
+  mkdir "$work"
+  write_menu >"$stage/menu"
   "$grub-script-check" "$stage/menu"
   build "$stage"
   rm -r -- "$work"
@@ -129,6 +140,7 @@ EOF
   "$grub-reboot" "$entry"
   next=$(pending)
   [[ $next == "$entry" ]] || die 'Could not arm GRUB'
+  sync -f "$grubenv"
   trap - EXIT
   printf 'Armed. Run reboot to install, or bash %q reset to cancel.\n' "$0"
 }

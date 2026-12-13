@@ -69,7 +69,7 @@ cloud() {
 }
 
 raw_image() {
-  local length guid digest file=$overlay/dd-image.gz
+  local length guid digest backup file=$overlay/dd-image.gz
   if [[ $image ]]; then
     verify "$image" "$sha512" 512 || die 'Image checksum mismatch'
   else
@@ -80,15 +80,20 @@ raw_image() {
     die 'Invalid disk.raw size'
   # GNU tar restores sparse extents that BusyBox tar cannot read.
   tar -xOJf "$image" disk.raw | gzip -1 >"$file"
-  gzip -dc "$file" | { head -c 1048576 >"$work/head"; cat >/dev/null; }
+  # Keep the GPT header and hash the expanded bytes in the same pass.
+  digest=$(gzip -dc "$file" | {
+    head -c 1048576 >"$work/head" && cat "$work/head" -
+  } | sha256sum)
   [[ $(od -An -j512 -N8 -tx1 "$work/head" | tr -d ' ') == 4546492050415254 &&
      $(od -An -j584 -N8 -tu8 "$work/head" | tr -d ' ') == 2 ]] || die 'Invalid GPT'
+  backup=$(od -An -j544 -N8 -tu8 "$work/head" | tr -d ' ')
+  [[ $backup == "$((length / 512 - 1))" && $((length % 512)) == 0 ]] ||
+    die 'RAW length does not match GPT'
   guid=$(od -An -j1024 -N16 -tx1 "$work/head" | tr -d ' ')
   case $arch:$guid in
     amd64:e3bc684fcde8b14d96e7fbcaf984b709|arm64:45b021b9f01dc341af444c6f280d3fae) ;;
     *) die 'Wrong root partition type or architecture' ;;
   esac
-  digest=$(gzip -dc "$file" | sha256sum)
   echo "$length ${digest%% *}" >"$overlay/dd-image-info"
 }
 

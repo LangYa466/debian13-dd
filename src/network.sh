@@ -21,14 +21,13 @@ family_of() {
   local -a octets
   if [[ $addr == *:* ]]; then
     [[ $addr =~ ^[a-fA-F0-9:]+$ && $addr != *:::* &&
+       ( $addr != :* || $addr == ::* ) && ( $addr != *: || $addr == *:: ) &&
        ! ${addr,,} =~ ^ff[0-9a-f]{2}: ]] || die "Invalid IPv6: $addr"
     left=${addr%%::*}
     right=${addr#*::}
     if [[ $addr == *::* ]]; then
       [[ $right != *::* && $left != *: && $right != :* ]] || die 'Bad ::'
       addr=${left}${left:+:}${right}
-    else
-      [[ $addr != :* && $addr != *: ]] || die 'Bad IPv6'
     fi
     IFS=: read -ra octets <<<"$addr"
     if [[ $1 == *::* ]]; then
@@ -39,7 +38,7 @@ family_of() {
     for part in "${octets[@]}"; do
       (( ${#part} <= 4 )) || die 'Bad IPv6 group'
     done
-    [[ ! $1 =~ ^[0:]*[01]$ && $1 != :: ]] || die 'Not a unicast address'
+    [[ ! $1 =~ ^[0:]*1?$ ]] || die 'Not a unicast address'
     family=6 bits=128
   else
     [[ $addr =~ ^[0-9]+(\.[0-9]+){3}$ ]] || die "Invalid IPv4: $addr"
@@ -74,6 +73,9 @@ network() {
     [[ ${#addresses[@]} == 0 || ${active[$family]:-} ]] || die 'DNS family mismatch'
     echo "DNS=$ip"
   done
+  if (( ${#servers[@]} && ! ${#addresses[@]} )); then
+    printf '\n[DHCPv4]\nUseDNS=no\n\n[DHCPv6]\nUseDNS=no\n\n[IPv6AcceptRA]\nUseDNS=no\n'
+  fi
   for ip in "${gateways[@]}"; do
     family_of "$ip"
     [[ ${active[$family]:-} && ! ${routed[$family]:-} ]] || die 'Unexpected gateway'

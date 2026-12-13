@@ -24,7 +24,9 @@ fi
 read -r size hash </dd-image-info
 [ "$size" -le "$bytes" ] || fail 'Image too large'
 modprobe ext4
-actual=$(gunzip -c /dd-image.gz | sha256sum)
+rm -f /tmp/dd-complete
+actual=$( (gunzip -c /dd-image.gz && touch /tmp/dd-complete) | sha256sum)
+[ -f /tmp/dd-complete ] || fail 'Bad compressed image'
 [ "${actual%% *}" = "$hash" ] || fail 'Bad RAW payload'
 echo "debian13-dd: writing verified image to $disk" >/dev/console
 # Clear the old backup GPT beyond the end of the new disk image.

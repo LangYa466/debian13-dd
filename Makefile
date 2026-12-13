@@ -5,6 +5,7 @@ build:
 
 test: build
 	bash -n dist/reinstall.sh
+	for file in tests/*.sh; do bash -n "$$file" || exit 1; done
 	shellcheck build.sh dist/reinstall.sh
 	shellcheck -s busybox src/assets/partition.sh
 	shellcheck -s sh src/assets/finish.sh src/assets/firstboot.sh src/assets/setup.sh
