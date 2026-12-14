@@ -35,7 +35,7 @@ Both need Internet during installation. RAW also needs APT on first boot. Set as
 ### 1. Download
 
 ```bash
-url=https://github.com/LangYa466/debian13-dd/releases/download/v0.4.1/reinstall.sh
+url=https://github.com/LangYa466/debian13-dd/releases/download/v0.4.2/reinstall.sh
 curl -fsSLO "$url" || wget -O reinstall.sh "$url"
 ```
 
@@ -103,6 +103,14 @@ bash reinstall.sh plan --disk /dev/nvme0n1 --key ./admin.pub \
   --address 2001:db8::10/128 --gateway fe80::1 --dns 2606:4700:4700::1111
 ```
 
+**Static dual stack** — use the addresses, gateways and DNS servers supplied by the provider. For IPv6 only, omit the entire IPv4 line and use an IPv6-reachable mirror.
+
+```bash
+bash reinstall.sh plan --ssh-key ./admin.pub \
+  --address 192.0.2.10/32 --gateway 198.51.100.1 --dns 1.1.1.1 \
+  --address 2001:db8::10/128 --gateway fe80::1 --dns 2606:4700:4700::1111
+```
+
 - `--region auto` tries global then mainland China on download failure; `cn` or `global` restricts the pool. `--mirror HOST` overrides the installer/APT host, not cloud storage. CN presets use NJU, TUNA and USTC for Debian, NJU and SJTU for cloud images. Security updates use the chosen CN preset or deb.debian.org. Use only trusted mirrors with `/debian`. `--mode raw --image FILE --sha512 HEX` takes an official Debian 13 generic `.tar.xz` for the current architecture, not arbitrary images.
 - Skip the menu with `--password` to generate a password or `--ssh-key FILE` for key-only login. Repeat `--ssh-key` for multiple keys. Do not combine the two methods. Open `--ssh-port` (default 22) in your firewall.
 - Unattended installs require a public key and `--confirm-erase DISK`. Keep `/boot` private: it temporarily holds the password hash.
@@ -139,6 +147,16 @@ bash tests/vm.sh /tmp/dd-raw raw 2223 arm64
 ```
 
 Run one command per terminal. Replace `arm64` with `amd64` for x86. Netboot uses DHCP and writes an SSH key to `/tmp/dd-net/key`. RAW uses a routed `/32` and writes its test password to `/tmp/dd-raw/password`. Connect as root on localhost, port 2222 or 2223. Use new directories and remove them after shutdown. QEMU tests do not cover physical firmware or provider-specific networking.
+
+For static network tests, use QEMU 7.2+, recent `passt` with `--map-host-loopback`, and working host DNS and Internet for each family. RAW verification requires `sshpass`. Run each `verify-vm.sh` in another terminal after the guest finishes first boot. It checks SSH, addresses, routes, installed tools and HTTPS over each requested family.
+
+```bash
+bash tests/vm.sh /tmp/dd-v6 netboot 2224 amd64 ipv6
+bash tests/verify-vm.sh /tmp/dd-v6 2224 ipv6
+
+bash tests/vm.sh /tmp/dd-dual raw 2225 arm64 dual
+bash tests/verify-vm.sh /tmp/dd-dual 2225 dual
+```
 
 </details>
 

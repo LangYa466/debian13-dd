@@ -35,7 +35,7 @@ apt install bash tar xz-utils gzip cpio curl wget ca-certificates gpgv util-linu
 ### 1. 下載腳本
 
 ```bash
-url=https://github.com/LangYa466/debian13-dd/releases/download/v0.4.1/reinstall.sh
+url=https://github.com/LangYa466/debian13-dd/releases/download/v0.4.2/reinstall.sh
 curl -fsSLO "$url" || wget -O reinstall.sh "$url"
 ```
 
@@ -103,6 +103,14 @@ bash reinstall.sh plan --disk /dev/nvme0n1 --key ./admin.pub \
   --address 2001:db8::10/128 --gateway fe80::1 --dns 2606:4700:4700::1111
 ```
 
+**靜態雙棧**：請換成業者提供的位址、閘道與 DNS。純 IPv6 請省略整行 IPv4 設定，並使用 IPv6 可連線的鏡像。
+
+```bash
+bash reinstall.sh plan --ssh-key ./admin.pub \
+  --address 192.0.2.10/32 --gateway 198.51.100.1 --dns 1.1.1.1 \
+  --address 2001:db8::10/128 --gateway fe80::1 --dns 2606:4700:4700::1111
+```
+
 - `--region auto` 海外下載失敗時改試中國大陸，`cn`、`global` 限定區域。`--mirror HOST` 指定可信的 `/debian` 鏡像，不改雲端映像站。中國大陸預設南京大學、清華、中科大；雲端映像用南京大學、上海交大。安全更新用所選境內預設站或 deb.debian.org。`--mode raw --image FILE --sha512 HEX` 只接受相同架構的官方 Debian 13 generic `.tar.xz`。
 - 跳過選單：`--password` 自動產生密碼，或 `--ssh-key FILE` 只用公鑰。可重複指定公鑰，不能與密碼並用。請先在防火牆放行 `--ssh-port`（預設 22）。
 - 非互動安裝須提供公鑰和 `--confirm-erase DISK`。`/boot` 暫存密碼雜湊，請限制存取。
@@ -139,6 +147,16 @@ bash tests/vm.sh /tmp/dd-raw raw 2223 arm64
 ```
 
 每台 VM 各開一個終端。測 x86 時把 `arm64` 換成 `amd64`。Netboot 用 DHCP，測試私鑰在 `/tmp/dd-net/key`；RAW 用 `/32`，測試密碼在 `/tmp/dd-raw/password`。以 root 連線至本機的 2222 或 2223 埠。請使用新目錄，關機後清除。QEMU 測試不涵蓋實體韌體或業者特殊網路。
+
+靜態網路測試需 QEMU 7.2 以上、支援 `--map-host-loopback` 的 `passt`，以及各協定可用的主機 DNS 和網路。驗證 RAW 另需 `sshpass`。等客體首次開機完成後，在另一個終端執行對應的 `verify-vm.sh`，逐一檢查 SSH、位址、路由、預裝工具和 HTTPS。
+
+```bash
+bash tests/vm.sh /tmp/dd-v6 netboot 2224 amd64 ipv6
+bash tests/verify-vm.sh /tmp/dd-v6 2224 ipv6
+
+bash tests/vm.sh /tmp/dd-dual raw 2225 arm64 dual
+bash tests/verify-vm.sh /tmp/dd-dual 2225 dual
+```
 
 </details>
 
