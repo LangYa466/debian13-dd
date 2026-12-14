@@ -1,20 +1,3 @@
-# Render networkd configuration and the Debian Installer hook.
-select_nic() {
-  local nic
-  if [[ ! $interface ]]; then
-    for nic in /sys/class/net/*/device; do
-      [[ -e $nic ]] || continue
-      [[ ! $interface ]] || die 'Specify --interface'
-      interface=$(basename "${nic%/device}")
-    done
-  fi
-  nic=/sys/class/net/$interface
-  [[ $interface =~ ^[a-zA-Z0-9_-]{1,15}$ && -e $nic/device &&
-     ! -e $nic/master ]] || die 'Select a standalone Ethernet NIC'
-  mac=$(<"$nic/address")
-  [[ $mac =~ ^([a-f0-9]{2}:){5}[a-f0-9]{2}$ ]] || die 'Invalid MAC'
-}
-
 # Validate literal IPs without DNS lookups or host routing assumptions.
 family_of() {
   local addr=$1 part left right
@@ -52,29 +35,41 @@ family_of() {
 }
 
 network() {
-  local ip prefix family bits
+  local ip prefix family bits dhcp=no ra=no
   local -A active=() routed=()
-  printf '[Match]\nMACAddress=%s\n\n[Network]\n' "$mac"
-  if (( ${#addresses[@]} )); then
-    (( ${#servers[@]} )) || die 'Static networking requires --dns'
-    printf 'DHCP=no\nIPv6AcceptRA=no\n'
-  else
-    printf 'DHCP=yes\nIPv6AcceptRA=yes\n'
+  if [[ ${method[4]} == dhcp ]]; then dhcp=ipv4; fi
+  if [[ ${method[6]} == dhcp ]]; then
+    if [[ $dhcp == ipv4 ]]; then dhcp=yes; else dhcp=ipv6; fi
   fi
+  if [[ ${method[6]} =~ ^(ra|dhcp)$ ]]; then ra=yes; fi
+  printf '[Match]\nMACAddress=%s\n\n[Link]\nMTUBytes=%s\n' "$mac" "$mtu"
+  printf '\n[Network]\nDHCP=%s\nIPv6AcceptRA=%s\n' "$dhcp" "$ra"
+  if [[ ${method[6]} == off ]]; then echo 'LinkLocalAddressing=no'; fi
   for ip in "${addresses[@]}"; do
     family_of "${ip%/*}"
     prefix=${ip##*/}
-    [[ $prefix =~ ^[1-9][0-9]{0,2}$ && $prefix -le $bits ]] || die 'Invalid CIDR'
+    [[ $ip == */* && $prefix =~ ^[1-9][0-9]{0,2}$ && $prefix -le $bits ]] || die 'Invalid CIDR'
+    [[ ${method[family]} == static ]] || die 'Address family mismatch'
     active[$family]=1
     echo "Address=$ip"
   done
   for ip in "${servers[@]}"; do
     family_of "$ip"
-    [[ ${#addresses[@]} == 0 || ${active[$family]:-} ]] || die 'DNS family mismatch'
+    [[ ${method[family]} != off ]] || die 'DNS family mismatch'
+    [[ ${ip,,} != fe[89ab]*:* ]] || die 'Use DNS without a link-local scope'
     echo "DNS=$ip"
   done
-  if (( ${#servers[@]} && ! ${#addresses[@]} )); then
-    printf '\n[DHCPv4]\nUseDNS=no\n\n[DHCPv6]\nUseDNS=no\n\n[IPv6AcceptRA]\nUseDNS=no\n'
+  if [[ ${method[4]} == dhcp ]]; then
+    printf '\n[DHCPv4]\nUseMTU=no\n'
+    echo UseDNS=no
+  fi
+  if [[ ${method[6]} == dhcp ]]; then
+    printf '\n[DHCPv6]\nWithoutRA=solicit\nUseDNS=no\n'
+  fi
+  if [[ $ra == yes ]]; then
+    printf '\n[IPv6AcceptRA]\nUseMTU=no\n'
+    echo UseDNS=no
+    if [[ ${method[6]} == dhcp ]]; then echo UseAutonomousPrefix=no; fi
   fi
   for ip in "${gateways[@]}"; do
     family_of "$ip"
@@ -97,17 +92,35 @@ for f in /sys/class/net/*/address; do
   dev=\${dev##*/}
 done
 [ -n "\$dev" ]
+ip link set "\$dev" mtu $mtu
 EOF
-  if (( ${#addresses[@]} )); then
-    echo "ip link set \"\$dev\" up; sleep 2"
-    for ip in "${addresses[@]}"; do
-      family_of "${ip%/*}"
-      echo "ip -$family addr add $ip dev \"\$dev\""
-    done
-    echo "sleep 2; hostname \"\$(cat /dd-hostname)\"; cp /dd-hostname /etc/hostname"
+  if [[ ${method[6]} =~ ^(ra|dhcp)$ ]]; then
+    echo "echo 2 >\"/proc/sys/net/ipv6/conf/\$dev/accept_ra\""
+    echo "echo 0 >\"/proc/sys/net/ipv6/conf/\$dev/accept_ra_mtu\""
   else
-    echo "debconf-set netcfg/choose_interface \"\$dev\"; netcfg"
+    echo "if [ -d /proc/sys/net/ipv6 ]; then echo 0 >\"/proc/sys/net/ipv6/conf/\$dev/accept_ra\"; fi"
   fi
+  if [[ ${method[6]} == dhcp ]]; then echo "echo 0 >\"/proc/sys/net/ipv6/conf/\$dev/autoconf\""; fi
+  echo "ip link set \"\$dev\" up; sleep 2"
+  if [[ ${method[4]} == dhcp ]]; then
+    echo "udhcpc -n -q -t 8 -i \"\$dev\" -s /etc/udhcpc/default.script"
+    echo "ip link set \"\$dev\" mtu $mtu"
+  fi
+  if [[ ${method[6]} == dhcp ]]; then
+    cat <<'EOF'
+cat >/tmp/dd-dhcp6 <<'SCRIPT'
+#!/bin/sh
+case $1 in bound|renew) ip -6 addr add "$ipv6/128" dev "$interface" ;; esac
+SCRIPT
+chmod 700 /tmp/dd-dhcp6
+udhcpc6 -n -q -t 8 -i "$dev" -s /tmp/dd-dhcp6
+EOF
+  fi
+  for ip in "${addresses[@]}"; do
+    family_of "${ip%/*}"
+    echo "ip -$family addr add $ip dev \"\$dev\""
+  done
+  echo "hostname \"\$(cat /dd-hostname)\"; cp /dd-hostname /etc/hostname"
   if (( ${#servers[@]} )); then echo ': >/etc/resolv.conf'; fi
   for ip in "${servers[@]}"; do echo "echo nameserver $ip >>/etc/resolv.conf"; done
   for ip in "${gateways[@]}"; do
@@ -115,4 +128,15 @@ EOF
     echo "ip -$family route replace $ip/$bits dev \"\$dev\""
     echo "ip -$family route replace default via $ip dev \"\$dev\""
   done
+  if [[ ${method[6]} != off ]]; then
+    cat <<'EOF'
+remaining=45
+until ip -6 addr show dev "$dev" | grep 'scope global' | grep -Evq 'tentative|dadfailed' &&
+      ip -6 route show | grep -q '^default '; do
+  [ "$remaining" -gt 0 ] || exit 1
+  remaining=$((remaining - 1))
+  sleep 1
+done
+EOF
+  fi
 }

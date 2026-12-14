@@ -3,8 +3,11 @@
 set -euo pipefail
 source <(sed '$d' dist/reinstall.sh)
 mac=52:54:00:12:34:56
-network | grep -q 'DHCP=yes'
-(servers=(1.1.1.1); [[ $(network | grep -c '^UseDNS=no$') == 3 ]])
+mtu=1500
+method=([4]=dhcp [6]=ra)
+network | grep -q 'DHCP=ipv4'
+(servers=(1.1.1.1); [[ $(network | grep -c '^UseDNS=no$') == 2 ]])
+method=([4]=static [6]=static)
 addresses=(192.0.2.1/32 2001:db8::1/128)
 gateways=(198.51.100.1 fe80::1)
 servers=(1.1.1.1 2606:4700:4700::1111)

@@ -9,6 +9,7 @@ mode=netboot region=auto hostname=debian timezone=UTC port=22
 mirror='' image='' sha512='' serial='' interface='' disk='' confirm=''
 password=no keys='' hash='!' work='' custom=''
 addresses=() gateways=() servers=()
+method=() mtu=''
 
 die() {
   echo "Error: $*" >&2
@@ -28,7 +29,10 @@ bash reinstall.sh plan|prepare [--disk DEVICE] [--key FILE | --password]
   --image FILE --sha512 HEX   Official generic .tar.xz in RAW mode
   --hostname NAME      --timezone ZONE            --port SSH_PORT
   --interface NIC      --serial ttyS0|ttyAMA0|hvc0
+  Inherit active default routes, addresses or dynamic methods, DNS and MTU.
+  --ipv4 auto|dhcp|off --ipv6 auto|ra|dhcp|off   --mtu BYTES
   --address CIDR       --gateway IP               --dns IP
+  A static address disables the other family unless explicitly requested.
   Repeat --key for multiple keys or network options for dual stack.
   --confirm-erase DEVICE   Required with --key for unattended preparation.
 WARNING: No erase prompt. After preparation the next boot wipes the only disk.
@@ -86,6 +90,12 @@ parse() {
         disk=$2
         ;;
       --address) addresses+=("$2") ;;
+      --ipv4|--ipv6)
+        [[ $2 =~ ^(auto|dhcp|off)$ || $1:$2 == --ipv6:ra ]] || die "Invalid $1 mode"
+        [[ ! ${method[${1: -1}]:-} ]] || die "Duplicate $1"
+        method[${1: -1}]=$2
+        ;;
+      --mtu) mtu=$2 ;;
       --gateway) gateways+=("$2") ;;
       --dns) servers+=("$2") ;;
       --confirm-erase) confirm=$2 ;;
@@ -185,11 +195,12 @@ main() {
     return
   fi
   validate
-  select_nic
+  plan_network
   if [[ ! $disk ]]; then disk=$(single_disk); fi
   [[ ! $confirm || $confirm == "$disk" ]] || die 'Disk confirmation mismatch'
   preflight
   echo "Debian 13 $arch $mode $region $hostname $timezone root:$port"
+  echo "Network: $interface IPv4=${method[4]} IPv6=${method[6]} MTU=$mtu"
   network
   lsblk -o NAME,SIZE,TYPE,MOUNTPOINT "$disk"
   echo "Next boot after prepare ERASES ALL partitions on $disk ($size bytes)."

@@ -10,5 +10,6 @@ test: build
 	shellcheck -s busybox src/assets/partition.sh
 	shellcheck -s sh src/assets/finish.sh src/assets/firstboot.sh src/assets/setup.sh
 	bash tests/test.sh
+	bash tests/network.sh
 	dist/reinstall.sh debian --help >/dev/null
 	cd dist && sha256sum -c SHA256SUMS

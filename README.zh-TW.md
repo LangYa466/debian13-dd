@@ -8,7 +8,7 @@
 
 ## 快速開始
 
-以下用 `root` 操作，適用於單碟、GRUB 2、DHCP。固定 IP 請改用下方網路範例。
+以下用 `root` 操作，適用於單碟 GRUB 2 主機。腳本預設自動偵測網路，先用 `bash reinstall.sh plan` 核對結果。
 
 <details>
 <summary>系統需求與缺少套件時的安裝指令</summary>
@@ -18,7 +18,7 @@
 - 需要 root、Bash 4.4+、GNU tar、xz、gzip、cpio、curl / wget、CA 憑證、gpgv、util-linux、GRUB 工具、公鑰用 ssh-keygen、密碼用 openssl。Debian／Ubuntu：
 
 ```bash
-apt install bash tar xz-utils gzip cpio curl wget ca-certificates gpgv util-linux grub-common grub2-common openssh-client openssl
+apt install bash iproute2 tar xz-utils gzip cpio curl wget ca-certificates gpgv util-linux grub-common grub2-common openssh-client openssl
 ```
 
 不要為此更換開機載入程式。
@@ -35,7 +35,7 @@ apt install bash tar xz-utils gzip cpio curl wget ca-certificates gpgv util-linu
 ### 1. 下載腳本
 
 ```bash
-url=https://github.com/LangYa466/debian13-dd/releases/download/v0.4.2/reinstall.sh
+url=https://github.com/LangYa466/debian13-dd/releases/download/v0.5.0/reinstall.sh
 curl -fsSLO "$url" || wget -O reinstall.sh "$url"
 ```
 
@@ -114,8 +114,20 @@ bash reinstall.sh plan --ssh-key ./admin.pub \
 - `--region auto` 海外下載失敗時改試中國大陸，`cn`、`global` 限定區域。`--mirror HOST` 指定可信的 `/debian` 鏡像，不改雲端映像站。中國大陸預設南京大學、清華、中科大；雲端映像用南京大學、上海交大。安全更新用所選境內預設站或 deb.debian.org。`--mode raw --image FILE --sha512 HEX` 只接受相同架構的官方 Debian 13 generic `.tar.xz`。
 - 跳過選單：`--password` 自動產生密碼，或 `--ssh-key FILE` 只用公鑰。可重複指定公鑰，不能與密碼並用。請先在防火牆放行 `--ssh-port`（預設 22）。
 - 非互動安裝須提供公鑰和 `--confirm-erase DISK`。`/boot` 暫存密碼雜湊，請限制存取。
-- `--interface NAME` 依 MAC 配對。靜態網路需要 CIDR、每個位址族一個閘道、可達的 DNS。雙棧重複傳入 `--address`、`--gateway`、`--dns`。靜態模式不自動設定未指定的位址族。另有 `--hostname debian`、`--timezone UTC`、`--serial ttyS0|ttyAMA0|hvc0`。
-- 使用 DHCP 時，`--dns IP` 會在安裝期間及新系統中取代自動取得的 DNS。
+- 另有 `--hostname debian`、`--timezone UTC`、`--serial ttyS0|ttyAMA0|hvc0`。
+
+腳本依 IPv4、IPv6 各自選擇 metric 最低的預設路由，以 MAC 配對同一張乙太網卡。讀取現有位址、前綴長度、閘道、上游 DNS 和 MTU。DHCP 與路由器公告（RA）會重新取得，不把租約寫成固定 IP。動態位址可能改變。
+
+遇到不同出口網卡、同優先權路由、策略路由、位址來源衝突或缺少可用 DNS 時，偵測可能停止。請用 `--interface NAME` 指定單一網卡，並依下方範例手動設定。其他網卡、額外路由表及 VPN 不會移轉。重開機前請核對業者提供的設定。
+
+`--address` 將該協定設為靜態，每個靜態協定提供一個 `--gateway`。指定靜態位址時，未列出的協定預設關閉，可用 `--ipv4 auto|dhcp|off`、`--ipv6 auto|ra|dhcp|off` 明確指定（DHCPv6 需要 RA 提供閘道）。`--dns IP` 取代偵測到的 DNS，可重複指定。`--mtu BYTES` 覆蓋網卡 MTU。
+
+混合網路：DHCPv4 搭配固定 IPv6，或固定 IPv4 搭配 SLAAC。
+
+```bash
+bash reinstall.sh plan --ipv4 dhcp --address 2001:db8::10/128 --gateway fe80::1 --dns 1.1.1.1
+bash reinstall.sh plan --ipv6 ra --address 192.0.2.10/32 --gateway 198.51.100.1 --dns 1.1.1.1
+```
 
 </details>
 

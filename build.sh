@@ -3,7 +3,7 @@
 set -euo pipefail
 mkdir -p dist
 {
-  cat src/{main,network,boot,install}.sh
+  cat src/{main,detect,network,boot,install}.sh
   echo 'assets() {'
   for name in partition finish setup firstboot; do
     echo "  cat >\"\$overlay/dd-$name\" <<'ASSET'"

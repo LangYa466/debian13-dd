@@ -44,12 +44,17 @@ size=6442450944
 truncate -s "$size" "$lab/disk"
 fingerprint=$(head -c 1048576 "$lab/disk" | sha256sum | cut -d' ' -f1)
 mac=52:54:00:12:34:56
+mtu=1500
+method=([4]=dhcp [6]=off)
+servers=(10.0.2.3)
 if [[ $profile == dual || ($profile == default && $mode == raw) ]]; then
+  method=([4]=static [6]=off)
   addresses=(10.0.2.15/32)
   gateways=(10.0.2.2)
-  servers=(10.0.2.3)
 fi
 if [[ $profile != default ]]; then
+  if [[ $profile == ipv6 ]]; then method[4]=off; servers=(); fi
+  method[6]=static
   addresses+=(fd00:dd::15/128)
   gateways+=(fe80::2)
   servers+=(fd00:dd::3)

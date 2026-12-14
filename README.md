@@ -8,17 +8,17 @@ Reinstall Debian 13 on a Linux VPS with one Bash script. No Python required. Inc
 
 ## Quick start
 
-Run as `root` on a single-disk GRUB 2 server with DHCP. For static IPs, use the network examples below instead.
+Run as `root` on a single-disk GRUB 2 server. The script detects the active network. Check the proposed settings first with `bash reinstall.sh plan`.
 
 <details>
 <summary>Requirements and missing packages</summary>
 
 - Linux amd64 BIOS/UEFI or arm64 UEFI, one writable disk ≥4 GiB with 512-byte logical sectors, one selected Ethernet NIC. Plain ext2/3/4 or XFS `/boot`. GRUB must load `custom.cfg` and support `next_entry` and an existing, writable `grubenv`. Existing `custom.cfg` is never replaced.
 - No containers, Secure Boot, software RAID, LVM, encrypted storage, bridges, bonds or VLANs. Firmware, disk drivers, connectivity after reboot and provider routing cannot be guaranteed by `plan`.
-- Root, Bash 4.4+, GNU tar, xz, gzip, cpio, curl or wget, CA certificates, gpgv, util-linux, GRUB tools, ssh-keygen for keys, openssl for passwords. Debian/Ubuntu:
+- Root, Bash 4.4+, iproute2, GNU tar, xz, gzip, cpio, curl or wget, CA certificates, gpgv, util-linux, GRUB tools, ssh-keygen for keys, openssl for passwords. Debian/Ubuntu:
 
 ```bash
-apt install bash tar xz-utils gzip cpio curl wget ca-certificates gpgv util-linux grub-common grub2-common openssh-client openssl
+apt install bash iproute2 tar xz-utils gzip cpio curl wget ca-certificates gpgv util-linux grub-common grub2-common openssh-client openssl
 ```
 
 Do not change your bootloader just to run this tool.
@@ -35,7 +35,7 @@ Both need Internet during installation. RAW also needs APT on first boot. Set as
 ### 1. Download
 
 ```bash
-url=https://github.com/LangYa466/debian13-dd/releases/download/v0.4.2/reinstall.sh
+url=https://github.com/LangYa466/debian13-dd/releases/download/v0.5.0/reinstall.sh
 curl -fsSLO "$url" || wget -O reinstall.sh "$url"
 ```
 
@@ -114,8 +114,20 @@ bash reinstall.sh plan --ssh-key ./admin.pub \
 - `--region auto` tries global then mainland China on download failure; `cn` or `global` restricts the pool. `--mirror HOST` overrides the installer/APT host, not cloud storage. CN presets use NJU, TUNA and USTC for Debian, NJU and SJTU for cloud images. Security updates use the chosen CN preset or deb.debian.org. Use only trusted mirrors with `/debian`. `--mode raw --image FILE --sha512 HEX` takes an official Debian 13 generic `.tar.xz` for the current architecture, not arbitrary images.
 - Skip the menu with `--password` to generate a password or `--ssh-key FILE` for key-only login. Repeat `--ssh-key` for multiple keys. Do not combine the two methods. Open `--ssh-port` (default 22) in your firewall.
 - Unattended installs require a public key and `--confirm-erase DISK`. Keep `/boot` private: it temporarily holds the password hash.
-- `--interface NAME` selects by MAC. Static mode needs CIDR, one gateway per family and reachable DNS. Repeat `--address`, `--gateway`, `--dns` for dual stack; omitted families are not autoconfigured in static mode. `--hostname debian`, `--timezone UTC`, `--serial ttyS0|ttyAMA0|hvc0`.
-- With DHCP, `--dns IP` overrides automatic DNS both during installation and on the installed system.
+- Also available: `--hostname debian`, `--timezone UTC`, `--serial ttyS0|ttyAMA0|hvc0`.
+
+Run `plan` before staging. The script selects the lowest-metric default route per family and matches one Ethernet NIC by MAC. It reads the live IPs, prefixes, gateways, upstream DNS and MTU. DHCP and router advertisements (RA) are requested again, not converted into static leases. A dynamic IP may change.
+
+Different default interfaces, tied routes, policy routing, conflicting address sources or unusable DNS can stop detection. Use `--interface NAME` to select one link and specify the intended settings below. Other NICs, extra routing tables and VPNs are not migrated. Check the preview against your provider before rebooting.
+
+`--address` selects static mode for its family. Supply one `--gateway` per static family. A family omitted from static options stays off unless explicitly requested. `--ipv4 auto|dhcp|off`, `--ipv6 auto|ra|dhcp|off` (DHCPv6 needs an RA router). `--dns IP` replaces detected DNS; repeat for more servers. `--mtu BYTES` overrides the link MTU.
+
+Mixed network: DHCPv4 with static IPv6, or static IPv4 with SLAAC.
+
+```bash
+bash reinstall.sh plan --ipv4 dhcp --address 2001:db8::10/128 --gateway fe80::1 --dns 1.1.1.1
+bash reinstall.sh plan --ipv6 ra --address 192.0.2.10/32 --gateway 198.51.100.1 --dns 1.1.1.1
+```
 
 </details>
 
